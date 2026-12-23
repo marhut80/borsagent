@@ -2,7 +2,7 @@ name: Borsagent scan
 
 on:
   schedule:
-    - cron: "30 6 * * 1-5"   # vardagar 06:30 UTC = 07:30 vintertid, 08:30 sommartid
+     - cron: "50 16 * * 1-5"   # vardagar 16:50 UTC = 17:50 vintertid, 18:50 sommartid
   workflow_dispatch: {}       # gor att du kan starta den for hand
 
 permissions:
