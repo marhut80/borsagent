@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Börsagent v1 – daglig scanner för Stockholmsbörsen.
+Börsagent v2 – daglig scanner för Stockholmsbörsen.
 
 Kör:
     pip install yfinance pandas numpy requests
@@ -22,11 +22,14 @@ import numpy as np
 import pandas as pd
 
 # ---------------------------------------------------------------- inställningar
-CAPITAL = 50_000        # kapital du handlar med (kr)
+CAPITAL = 2_000         # kapital du handlar med (kr) – ÄNDRA när du ändrar testsumman
 RISK_PCT = 0.01         # max risk per affär (1 % av kapitalet)
 MAX_POS_PCT = 0.30      # max andel av kapitalet i en enskild aktie
-ATR_STOP = 1.5          # stop loss = entry - 1,5 x ATR
-RR = 2.0                # mål = 2 x risken
+ATR_STOP = 2.0          # stop loss = entry - 2 x ATR   (v2: backtest visade bäst resultat med 2 x)
+RR = 3.0                # mål = 3 x risken               (v2)
+HOLD_DAYS = 20          # tidsstopp: sälj senast efter 20 handelsdagar (v2, var 7)
+MOM_DAYS = 63           # momentum = avkastning senaste 63 handelsdagar, rankas mellan aktierna
+MOM_TOP = 0.80          # topp 20 % = momentum-rank >= 0,80
 COURTAGE_PCT = 0.001    # ANTAGANDE: 0,1 % per order. Ändra till din courtageklass!
 WEEKLY_FIT = (0.012, 0.035)  # önskad daglig rörlighet (ATR i % av kursen)
 
@@ -71,6 +74,7 @@ def analyze(ticker, df):
     rsi, atr = calc_rsi(c).iloc[-1], calc_atr(df).iloc[-1]
     last = float(c.iloc[-1])
     r5 = last / float(c.iloc[-6]) - 1
+    mom = last / float(c.iloc[-MOM_DAYS - 1]) - 1 if len(c) > MOM_DAYS else None
     hi20 = float(h.iloc[-21:-1].max())
     volr = float(v.iloc[-1] / v.iloc[-21:-1].mean()) if v.iloc[-21:-1].mean() > 0 else 1.0
     atrp = float(atr) / last
@@ -92,15 +96,14 @@ def analyze(ticker, df):
         reason = f"Upptrend, men för högt just nu. Bevaka dipp mot {sma20:.2f}"
 
     out = dict(ticker=ticker, name=TICKERS.get(ticker, ticker), last=last, rsi=float(rsi),
-               atrp=atrp, r5=r5, verdict=verdict, reason=reason, score=score, notes=[])
+               atrp=atrp, r5=r5, mom=mom, mom_rank=None, verdict=verdict, reason=reason, score=score, notes=[])
     if entry is None:
         return out
 
     risk = ATR_STOP * float(atr)
     stop, target = entry - risk, entry + RR * risk
     if verdict == "DIPP I UPPTREND" and hi20 < entry + 1.5 * risk:
-        out.update(verdict="BEVAKA", reason="Litet utrymme upp till motstånd (20-dagars topp)", score=0)
-        return out
+        out["notes"].append("20-dagarstoppen ligger nära – mindre luft upp (ej testat i backtesten, bara en varning)")
     qty = math.floor(min(CAPITAL * RISK_PCT / risk, CAPITAL * MAX_POS_PCT / entry))
     gain = (target - entry) / entry
     if WEEKLY_FIT[0] <= atrp <= WEEKLY_FIT[1]:
@@ -110,7 +113,9 @@ def analyze(ticker, df):
     if volr > 1.3:
         out["score"] += 1
     if gain > 0.04:
-        out["notes"].append(f"Målet ({gain:+.1%}) ligger över ditt veckospann på 1–4 % – räkna med mer än en vecka")
+        out["notes"].append(f"Målet ({gain:+.1%}) tar tid: räkna med upp till {HOLD_DAYS} handelsdagar (ca 4 veckor), inte en vecka")
+    if verdict == "BREAKOUT":
+        out["notes"].append("Breakout är inte validerat i backtesten – dippar i upptrend har bättre stöd")
     if qty < 1:
         out["notes"].append("Kapitalet räcker inte för 1 aktie med 1 % risk")
     if 2 * COURTAGE_PCT / gain > 0.25:
@@ -118,6 +123,22 @@ def analyze(ticker, df):
     out.update(entry=entry, stop=stop, target=target, qty=qty, gain=gain,
                stop_pct=(stop - entry) / entry, risk_kr=qty * risk, pos_kr=qty * entry)
     return out
+
+
+def add_momentum_rank(results):
+    """Rankar aktierna mot varandra på 63 dagars avkastning (1,0 = starkast) och justerar poäng/noteringar."""
+    vals = sorted(r["mom"] for r in results if r.get("mom") is not None)
+    for r in results:
+        if r.get("mom") is None or len(vals) < 5:
+            continue
+        below = sum(v < r["mom"] for v in vals)
+        r["mom_rank"] = below / (len(vals) - 1)
+        if r["verdict"] in ("BREAKOUT", "DIPP I UPPTREND"):
+            if r["mom_rank"] >= MOM_TOP:
+                r["score"] += 2
+                r["notes"].append(f"Momentum: topp {round((1 - MOM_TOP) * 100)} % av dina 30 aktier ({r['mom']:+.0%} på {MOM_DAYS} dagar) – starkaste setupen i backtesten")
+            elif r["mom_rank"] < 0.5:
+                r["notes"].append(f"Svagt momentum (rank {r['mom_rank']:.0%}) – backtesten var starkast för topp {round((1 - MOM_TOP) * 100)} %")
 
 
 def earnings_soon(ticker, days=7):
@@ -161,7 +182,7 @@ def load_demo():
 def build_report(results, demo):
     today = date.today().isoformat()
     lines = [f"# Börsagent – {today}" + (" (DEMO-DATA)" if demo else ""), "",
-             f"Kapital {CAPITAL:,} kr | risk/affär {RISK_PCT:.0%} | stop {ATR_STOP}×ATR | mål {RR}:1".replace(",", " "),
+             f"Kapital {CAPITAL:,} kr | risk/affär {RISK_PCT:.0%} | stop {ATR_STOP}×ATR | mål {RR}:1 | tidsstopp {HOLD_DAYS} handelsdagar".replace(",", " "),
              ""]
     cands = sorted([r for r in results if r["verdict"] in ("BREAKOUT", "DIPP I UPPTREND")],
                    key=lambda r: -r["score"])
@@ -170,7 +191,7 @@ def build_report(results, demo):
         lines.append("Inga tydliga setups idag. Att inte handla är också en position.")
     for r in cands:
         lines += [f"### {r['name']} ({r['ticker']}) – {r['verdict']}",
-                  f"Kurs {r['last']:.2f} | RSI {r['rsi']:.0f} | ATR {r['atrp']:.1%} | poäng {r['score']}",
+                  f"Kurs {r['last']:.2f} | RSI {r['rsi']:.0f} | ATR {r['atrp']:.1%} | poäng {r['score']}" + (f" | momentum-rank {r['mom_rank']:.0%}" if r.get("mom_rank") is not None else ""),
                   f"Entry ≈ {r['entry']:.2f} | Stop {r['stop']:.2f} ({r['stop_pct']:.1%}) | Mål {r['target']:.2f} ({r['gain']:+.1%})",
                   f"Antal: {r['qty']} st (≈ {r['pos_kr']:.0f} kr), risk ≈ {r['risk_kr']:.0f} kr",
                   f"Varför: {r['reason']}"]
@@ -232,6 +253,9 @@ def write_data_json(results, demo, folder):
             "rsi": round(r["rsi"], 1), "atr_pct": round(r["atrp"], 4),
             "forandring_5d": round(r["r5"], 4), "beslut": r["verdict"], "skal": r["reason"],
             "poang": r["score"],
+            "mom_rank": round(r["mom_rank"], 3) if r.get("mom_rank") is not None else None,
+            "mom_pct": round(r["mom"], 4) if r.get("mom") is not None else None,
+            "innehav_dagar": HOLD_DAYS,
             "entry": round(r["entry"], 2) if r.get("entry") is not None else None,
             "stop": round(r["stop"], 2) if r.get("stop") is not None else None,
             "mal": round(r["target"], 2) if r.get("target") is not None else None,
@@ -258,6 +282,7 @@ def main():
               "Ingen rapport eller dashboard skrevs, så du slipper missvisande tomma resultat.\n"
               "Kontrollera internet, eller kör igen om en stund. Om det upprepas: skicka felmeddelandena ovan till Claude.")
         raise SystemExit(1)
+    add_momentum_rank(results)
     report = build_report(results, args.demo)
     here = os.path.dirname(os.path.abspath(__file__))
     path = os.path.join(here, f"rapport_{date.today().isoformat()}.md")
