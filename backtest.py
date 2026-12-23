@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Backtest för Börsagentens regler (Stockholmsbörsen, dagsdata, ca 3 år).
+Backtest 2 för Börsagenten: längre innehav, momentum och marknadsfilter.
 
 Kör:
     pip install yfinance pandas numpy
@@ -166,9 +166,34 @@ def load_demo():
     return out
 
 
-# ------------------------------------------------------------------------ körning
 def pct(x):
     return f"{x * 100:+.2f} %"
+
+
+# ------------------------------------------------------------------------ test 2
+def add_cross_section(data):
+    """Lägger till momentum-rank (0-1, 1 = starkast) och marknadsfilter på varje aktie."""
+    closes = pd.DataFrame({t: d["Close"] for t, d in data.items()}).sort_index().ffill()
+    ranks = {n: closes.pct_change(n).rank(axis=1, pct=True) for n in (63, 126)}
+    proxy = (closes / closes.bfill().iloc[0]).mean(axis=1)           # lika vikt-index av de 30
+    mkt_up = (proxy > proxy.rolling(50).mean()) & (proxy.rolling(50).mean() > proxy.rolling(150).mean())
+    for t, d in data.items():
+        d["mom63"] = ranks[63][t].reindex(d.index)
+        d["mom126"] = ranks[126][t].reindex(d.index)
+        d["mkt_up"] = mkt_up.reindex(d.index).fillna(False).astype(bool)
+
+
+def tstat(trades):
+    r = np.array([t[1] for t in trades])
+    return float(r.mean() / (r.std(ddof=1) / np.sqrt(len(r)))) if len(r) > 5 and r.std() > 0 else 0.0
+
+
+def evaluate(data, split, maskfn, sm, rr, hold):
+    a, b = [], []
+    for d in data.values():
+        for tr in simulate(d, maskfn(d), sm, rr, hold):
+            (a if tr[0] < split else b).append(tr)
+    return stats(a), stats(b), tstat(a + b)
 
 
 def main():
@@ -180,60 +205,81 @@ def main():
     data = {t: d for t, d in data.items() if len(d) > 200}
     if len(data) < 5:
         raise SystemExit("För få aktier laddades – avbryter.")
-
+    add_cross_section(data)
     all_dates = sorted(set().union(*[set(d.index) for d in data.values()]))
     split = all_dates[int(len(all_dates) * IS_SHARE)]
     first, last = all_dates[0].date(), all_dates[-1].date()
 
-    # buy & hold-jämförelse (lika vikt) över samma tid
-    bh = np.mean([d["Close"].iloc[-1] / d["Close"].iloc[0] - 1 for d in data.values()])
+    base_cache = {}
 
-    grid = []
-    for setup in ("dip", "dip+brk"):
-        for rsi_max, prox in itertools.product((52, 58, 65), (1.01, 1.02)):
-            for stop_mult, rr in itertools.product((1.5, 2.0), (1.5, 2.0)):
-                grid.append((setup, rsi_max, prox, stop_mult, rr))
-    grid.append(("alla_upptrend", 70, 9.9, 1.5, 2.0))   # baslinje
+    def baseline(sm, rr, hold):
+        k = (sm, rr, hold)
+        if k not in base_cache:
+            base_cache[k] = evaluate(data, split, lambda d: signal_mask(d, "alla_upptrend", 70, 9.9), sm, rr, hold)
+        return base_cache[k]
 
-    rows = []
-    for setup, rsi_max, prox, sm, rr in grid:
-        tr_is, tr_oos = [], []
-        for t, d in data.items():
-            for tr in simulate(d, signal_mask(d, setup, rsi_max, prox), sm, rr):
-                (tr_is if tr[0] < split else tr_oos).append(tr)
-        rows.append(dict(setup=setup, rsi_max=rsi_max, prox=prox, stop=sm, rr=rr,
-                         is_=stats(tr_is), oos=stats(tr_oos), alla=stats(tr_is + tr_oos)))
+    dip = lambda d: signal_mask(d, "dip", 52, 1.01)
+    allup = lambda d: signal_mask(d, "alla_upptrend", 70, 9.9)
+    tests = {}
 
-    cur = next(r for r in rows if r["setup"] == "dip" and r["rsi_max"] == 52
-               and r["prox"] == 1.01 and r["stop"] == 1.5 and r["rr"] == 2.0)
-    base = rows[-1]
+    # 1. Längre innehav
+    v = []
+    for hold, sm, rr in itertools.product((7, 15, 20), (1.5, 2.0, 3.0), (2.0, 3.0)):
+        v.append((f"dipp, innehav {hold} d, stop {sm}x, mål {rr}R", dip, sm, rr, hold))
+    tests["1. Längre innehav (dippregeln som den är idag)"] = v
 
-    L = [f"# Backtest Börsagent – {date.today().isoformat()}" + (" (DEMO-DATA)" if a.demo else ""), "",
+    # 2. Momentum
+    v = []
+    for lb, thr, base_name, fn in itertools.product((63, 126), (0.67, 0.8), ("dipp", "alla upptrend"), (dip, allup)):
+        if (base_name == "dipp") != (fn is dip):
+            continue
+        for hold, (sm, rr) in itertools.product((7, 20), ((1.5, 2.0), (2.0, 3.0))):
+            def mf(d, fn=fn, lb=lb, thr=thr):
+                return fn(d) & (d[f"mom{lb}"] >= thr)
+            v.append((f"{base_name} + topp {int(round((1 - thr) * 100))} % momentum ({lb} d), innehav {hold} d, stop {sm}x, mål {rr}R", mf, sm, rr, hold))
+    tests["2. Momentum (bara de som stigit mest)"] = v
+
+    # 3. Marknadsfilter
+    v = []
+    for fn, nm in ((dip, "dipp"), (allup, "alla upptrend")):
+        for hold, (sm, rr) in itertools.product((7, 20), ((1.5, 2.0), (2.0, 3.0))):
+            v.append((f"{nm} + marknaden i upptrend, innehav {hold} d, stop {sm}x, mål {rr}R",
+                      lambda d, fn=fn: fn(d) & d["mkt_up"], sm, rr, hold))
+            v.append((f"{nm} + marknaden NEDåt (kontroll), innehav {hold} d, stop {sm}x, mål {rr}R",
+                      lambda d, fn=fn: fn(d) & ~d["mkt_up"], sm, rr, hold))
+    tests["3. Marknadsfilter (index i upptrend)"] = v
+
+    L = [f"# Backtest 2 Börsagent – {date.today().isoformat()}" + (" (DEMO-DATA)" if a.demo else ""), "",
          f"Period {first} till {last}, {len(data)} aktier. In-sample till {split.date()}, out-of-sample därefter.",
-         f"Köp nästa dags öppning, courtage {COURTAGE_ROUNDTRIP:.1%} tur och retur, tidsstopp {HOLD} handelsdagar.",
-         f"Köp-och-håll lika vikt över hela perioden: {pct(bh)}.", "",
-         "## Dagens regler (dipp, RSI max 52, nära SMA20 +1 %, stop 1,5xATR, mål 2R)", "",
-         "| Del | Affärer | Vinstandel | Snitt per affär | Profit factor | Snitt dagar | Träffade stop | Träffade mål |",
-         "|---|---|---|---|---|---|---|---|"]
-    for k, nm in (("is_", "In-sample"), ("oos", "Out-of-sample"), ("alla", "Alla")):
-        s = cur[k]
-        L.append(f"| {nm} | {s['n']} | {s['win']:.0%} | {pct(s['avg'])} | {s['pf']:.2f} | {s['hold']:.1f} | {s['stop_pct']:.0%} | {s['mal_pct']:.0%} |")
-    s = base["alla"]
-    L += ["", f"Baslinje (köp varje upptrendsdag utan finess, samma stop/mål): {s['n']} affärer, "
-              f"vinstandel {s['win']:.0%}, snitt {pct(s['avg'])}, profit factor {s['pf']:.2f}.", "",
-          "## Alla varianter, sorterade efter out-of-sample-snitt (minst 30 affärer)", "",
-          "| Setup | RSI max | Nära SMA20 | Stop xATR | Mål R | Affärer IS/OOS | Snitt IS | Snitt OOS | Vinstandel OOS | PF OOS |",
-          "|---|---|---|---|---|---|---|---|---|---|"]
-    ranked = sorted([r for r in rows[:-1] if r["oos"]["n"] >= 30], key=lambda r: -r["oos"]["avg"])
-    for r in ranked:
-        L.append(f"| {r['setup']} | {r['rsi_max']} | +{(r['prox'] - 1):.0%} | {r['stop']} | {r['rr']} | "
-                 f"{r['is_']['n']}/{r['oos']['n']} | {pct(r['is_']['avg'])} | {pct(r['oos']['avg'])} | "
-                 f"{r['oos']['win']:.0%} | {r['oos']['pf']:.2f} |")
-    L += ["", "Läsning: en regel är intressant först när snittet är positivt i BÅDA delarna och antalet affärer är stort nog.",
-          "Skillnader på några tiondels procent mellan varianter är brus. Underlag, inte personlig rådgivning."]
+         f"Köp nästa dags öppning, courtage {COURTAGE_ROUNDTRIP:.1%} tur och retur.",
+         "Kolumnen 'Över baslinje' = snitt per affär minus snittet för att köpa vilken upptrendsdag som helst med samma stop/mål/innehav.",
+         "OK = över baslinjen i BÅDA delarna och minst 50 affärer i senare delen. t = t-värde över hela perioden (över ca 2 är bra, men affärerna överlappar så det är optimistiskt).", ""]
+    summary, out_json = [], {}
+    for name, variants in tests.items():
+        rows = []
+        for label, fn, sm, rr, hold in variants:
+            s_is, s_oos, t = evaluate(data, split, fn, sm, rr, hold)
+            b_is, b_oos, _ = baseline(sm, rr, hold)
+            ok = (s_is["avg"] > b_is["avg"] and s_oos["avg"] > b_oos["avg"] and s_oos["n"] >= 50
+                  and s_is["avg"] > 0 and s_oos["avg"] > 0)
+            rows.append(dict(label=label, is_=s_is, oos=s_oos, t=t, edge_is=s_is["avg"] - b_is["avg"],
+                             edge_oos=s_oos["avg"] - b_oos["avg"], base_is=b_is["avg"], base_oos=b_oos["avg"], ok=ok))
+        rows = [r for r in rows if r["oos"]["n"] >= 20]
+        rows.sort(key=lambda r: -(r["edge_is"] + r["edge_oos"]))
+        out_json[name] = rows
+        L += [f"## {name}", "",
+              "| Variant | Affärer IS/OOS | Snitt IS | Snitt OOS | Över baslinje IS/OOS | Vinstandel OOS | PF OOS | t | OK |",
+              "|---|---|---|---|---|---|---|---|---|"]
+        for r in rows[:14]:
+            L.append(f"| {r['label']} | {r['is_']['n']}/{r['oos']['n']} | {pct(r['is_']['avg'])} | {pct(r['oos']['avg'])} | "
+                     f"{pct(r['edge_is'])} / {pct(r['edge_oos'])} | {r['oos']['win']:.0%} | {r['oos']['pf']:.2f} | {r['t']:.1f} | {'OK' if r['ok'] else ''} |")
+        L.append("")
+        summary.append(f"- {name}: {sum(r['ok'] for r in rows)} av {len(rows)} varianter klarar OK-kravet.")
+    L += ["## Sammanfattning", ""] + summary + ["",
+          "Många varianter testas, så några klarar kravet av ren slump. Kräv därför att samma idé funkar i flera närliggande varianter.",
+          "Underlag, inte personlig rådgivning."]
     open("backtest_resultat.md", "w", encoding="utf-8").write("\n".join(L))
-    json.dump(dict(period=[str(first), str(last)], split=str(split.date()), buyhold=bh, rows=rows),
-              open("backtest.json", "w"), ensure_ascii=False, indent=1, default=float)
+    json.dump(out_json, open("backtest.json", "w"), ensure_ascii=False, indent=1, default=float)
     print("\n".join(L))
 
 
