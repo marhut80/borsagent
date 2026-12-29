@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-Börsagent v2 – daglig scanner för Stockholmsbörsen.
+Börsagent v3 – daglig scanner för Stockholmsbörsen och USA.
 
 Kör:
     pip install yfinance pandas numpy requests
-    python borsagent.py            # live-data, skriver rapport_YYYY-MM-DD.md
-    python borsagent.py --demo     # testar logiken med påhittad data (ingen internet)
+    python borsagent.py                    # Stockholm: rapport_YYYY-MM-DD.md + data.json
+    python borsagent.py --marknad us       # USA: rapport_us_YYYY-MM-DD.md + data_us.json
+    python borsagent.py --demo             # testar logiken med påhittad data (ingen internet)
 
 Valfritt: skicka rapporten till Telegram genom att sätta miljövariablerna
 TELEGRAM_TOKEN och TELEGRAM_CHAT_ID.
@@ -31,6 +32,7 @@ HOLD_DAYS = 20          # tidsstopp: sälj senast efter 20 handelsdagar (v2, var
 MOM_DAYS = 63           # momentum = avkastning senaste 63 handelsdagar, rankas mellan aktierna
 MOM_TOP = 0.80          # topp 20 % = momentum-rank >= 0,80
 COURTAGE_PCT = 0.001    # ANTAGANDE: 0,1 % per order. Ändra till din courtageklass!
+COURTAGE_PCT_US = 0.005 # ANTAGANDE USA: 0,5 % per order = courtage + valutaväxling SEK<->USD/EUR. KONTROLLERA hos Avanza!
 WEEKLY_FIT = (0.012, 0.035)  # önskad daglig rörlighet (ATR i % av kursen)
 
 TICKERS = {
@@ -45,6 +47,37 @@ TICKERS = {
     "GETI-B.ST": "Getinge B", "KINV-B.ST": "Kinnevik B", "LUMI.ST": "Lundin Mining",
     "SECU-B.ST": "Securitas B", "SKA-B.ST": "Skanska B", "TEL2-B.ST": "Tele2 B",
 }
+
+# USA: 25 stora aktier (USD) + 5 UCITS-ETF:er (EUR, Xetra). Amerikanska ETF:er som SPY/QQQ går inte att
+# köpa för privatpersoner i EU (saknar KID), därför används UCITS-varianterna. KONTROLLERA att varje ETF
+# finns på Avanza. Tickers som saknas på Yahoo hoppas över och skrivs ut i loggen.
+US_TICKERS = {
+    "AAPL": "Apple", "MSFT": "Microsoft", "NVDA": "Nvidia", "GOOGL": "Alphabet A",
+    "AMZN": "Amazon", "META": "Meta", "AVGO": "Broadcom", "TSLA": "Tesla",
+    "LLY": "Eli Lilly", "JPM": "JPMorgan", "V": "Visa", "UNH": "UnitedHealth",
+    "XOM": "Exxon Mobil", "COST": "Costco", "HD": "Home Depot", "PG": "Procter & Gamble",
+    "NFLX": "Netflix", "CAT": "Caterpillar", "GE": "GE Aerospace", "ORCL": "Oracle",
+    "AMD": "AMD", "CRM": "Salesforce", "ABBV": "AbbVie", "WMT": "Walmart", "KO": "Coca-Cola",
+    "SXR8.DE": "iShares Core S&P 500 (UCITS)", "SXRV.DE": "iShares Nasdaq 100 (UCITS)",
+    "QDVE.DE": "iShares S&P 500 IT (UCITS)", "EUNL.DE": "iShares MSCI World (UCITS)",
+    "XDWD.DE": "Xtrackers MSCI World (UCITS)",
+}
+
+MARKETS = {
+    "se": dict(tickers=TICKERS, label="Stockholmsbörsen", cost=COURTAGE_PCT,
+               data="data.json", report="rapport_"),
+    "us": dict(tickers=US_TICKERS, label="USA (aktier + UCITS-ETF:er)", cost=COURTAGE_PCT_US,
+               data="data_us.json", report="rapport_us_"),
+}
+
+
+def ccy_of(ticker):
+    """Handelsvaluta utifrån Yahoo-tickerns ändelse."""
+    if ticker.endswith(".ST"):
+        return "SEK"
+    if ticker.endswith(".DE"):
+        return "EUR"
+    return "USD"
 
 
 # ------------------------------------------------------------------ indikatorer
@@ -65,7 +98,8 @@ def calc_atr(df, n=14):
 
 
 # --------------------------------------------------------------------- analys
-def analyze(ticker, df):
+def analyze(ticker, df, names=None, cost=COURTAGE_PCT, fx=1.0):
+    """fx = växelkurs till SEK (1.0 för svenska aktier). Entry/stop/mål anges i aktiens egen valuta."""
     df = df.dropna()
     if len(df) < 60:
         return None
@@ -95,8 +129,9 @@ def analyze(ticker, df):
         entry = float(sma20)
         reason = f"Upptrend, men för högt just nu. Bevaka dipp mot {sma20:.2f}"
 
-    out = dict(ticker=ticker, name=TICKERS.get(ticker, ticker), last=last, rsi=float(rsi),
-               atrp=atrp, r5=r5, mom=mom, mom_rank=None, verdict=verdict, reason=reason, score=score, notes=[])
+    out = dict(ticker=ticker, name=(names or TICKERS).get(ticker, ticker), last=last, rsi=float(rsi),
+               atrp=atrp, r5=r5, mom=mom, mom_rank=None, verdict=verdict, reason=reason, score=score, notes=[],
+               ccy=ccy_of(ticker), fx=fx)
     if entry is None:
         return out
 
@@ -104,7 +139,7 @@ def analyze(ticker, df):
     stop, target = entry - risk, entry + RR * risk
     if verdict == "DIPP I UPPTREND" and hi20 < entry + 1.5 * risk:
         out["notes"].append("20-dagarstoppen ligger nära – mindre luft upp (ej testat i backtesten, bara en varning)")
-    qty = math.floor(min(CAPITAL * RISK_PCT / risk, CAPITAL * MAX_POS_PCT / entry))
+    qty = math.floor(min(CAPITAL * RISK_PCT / (risk * fx), CAPITAL * MAX_POS_PCT / (entry * fx)))
     gain = (target - entry) / entry
     if WEEKLY_FIT[0] <= atrp <= WEEKLY_FIT[1]:
         out["score"] += 1
@@ -118,10 +153,10 @@ def analyze(ticker, df):
         out["notes"].append("Breakout är inte validerat i backtesten – dippar i upptrend har bättre stöd")
     if qty < 1:
         out["notes"].append("Kapitalet räcker inte för 1 aktie med 1 % risk")
-    if 2 * COURTAGE_PCT / gain > 0.25:
+    if 2 * cost / gain > 0.25:
         out["notes"].append("Courtaget äter över 25 % av målvinsten")
     out.update(entry=entry, stop=stop, target=target, qty=qty, gain=gain,
-               stop_pct=(stop - entry) / entry, risk_kr=qty * risk, pos_kr=qty * entry)
+               stop_pct=(stop - entry) / entry, risk_kr=qty * risk * fx, pos_kr=qty * entry * fx)
     return out
 
 
@@ -136,7 +171,7 @@ def add_momentum_rank(results):
         if r["verdict"] in ("BREAKOUT", "DIPP I UPPTREND"):
             if r["mom_rank"] >= MOM_TOP:
                 r["score"] += 2
-                r["notes"].append(f"Momentum: topp {round((1 - MOM_TOP) * 100)} % av dina 30 aktier ({r['mom']:+.0%} på {MOM_DAYS} dagar) – starkaste setupen i backtesten")
+                r["notes"].append(f"Momentum: topp {round((1 - MOM_TOP) * 100)} % av dina {len(vals)} aktier ({r['mom']:+.0%} på {MOM_DAYS} dagar) – starkaste setupen i backtesten")
             elif r["mom_rank"] < 0.5:
                 r["notes"].append(f"Svagt momentum (rank {r['mom_rank']:.0%}) – backtesten var starkast för topp {round((1 - MOM_TOP) * 100)} %")
 
@@ -156,18 +191,38 @@ def earnings_soon(ticker, days=7):
 
 
 # ------------------------------------------------------------------- datakälla
-def load_live():
+def load_live(tickers=None):
     import yfinance as yf
-    raw = yf.download(list(TICKERS), period="6mo", interval="1d",
+    tickers = tickers or TICKERS
+    raw = yf.download(list(tickers), period="6mo", interval="1d",
                       group_by="ticker", auto_adjust=True, progress=False)
-    return {t: raw[t] for t in TICKERS if t in raw.columns.get_level_values(0)}
+    have = set(raw.columns.get_level_values(0))
+    missing = [t for t in tickers if t not in have or raw[t]["Close"].dropna().empty]
+    if missing:
+        print("OBS: ingen data från Yahoo för: " + ", ".join(missing))
+    return {t: raw[t] for t in tickers if t in have and t not in missing}
 
 
-def load_demo():
+def load_fx(ccys, demo=False):
+    """Växelkurser till SEK, t.ex. {'USD': 10.9, 'EUR': 11.1}. SEK = 1."""
+    rates = {"SEK": 1.0}
+    need = [c for c in ccys if c != "SEK"]
+    if demo:
+        return {**rates, **{c: {"USD": 10.0, "EUR": 11.0}[c] for c in need}}
+    import yfinance as yf
+    for c in need:
+        h = yf.Ticker(f"{c}SEK=X").history(period="10d")["Close"].dropna()
+        if h.empty:
+            raise SystemExit(f"FEL: kunde inte hämta växelkursen {c}/SEK från Yahoo. Ingen USA-rapport skrevs.")
+        rates[c] = float(h.iloc[-1])
+    return rates
+
+
+def load_demo(tickers=None):
     rng = np.random.default_rng(7)
     idx = pd.bdate_range(end=pd.Timestamp.today(), periods=130)
     data = {}
-    for i, t in enumerate(list(TICKERS)[:12]):
+    for i, t in enumerate(list(tickers or TICKERS)[:12]):
         drift = rng.choice([-0.0015, 0.0, 0.0012, 0.002])
         close = 100 * np.exp(np.cumsum(rng.normal(drift, 0.017, len(idx))))
         high = close * (1 + rng.uniform(0.002, 0.015, len(idx)))
@@ -179,9 +234,9 @@ def load_demo():
 
 
 # ---------------------------------------------------------------------- rapport
-def build_report(results, demo):
+def build_report(results, demo, label="Stockholmsbörsen"):
     today = date.today().isoformat()
-    lines = [f"# Börsagent – {today}" + (" (DEMO-DATA)" if demo else ""), "",
+    lines = [f"# Börsagent – {label} – {today}" + (" (DEMO-DATA)" if demo else ""), "",
              f"Kapital {CAPITAL:,} kr | risk/affär {RISK_PCT:.0%} | stop {ATR_STOP}×ATR | mål {RR}:1 | tidsstopp {HOLD_DAYS} handelsdagar".replace(",", " "),
              ""]
     cands = sorted([r for r in results if r["verdict"] in ("BREAKOUT", "DIPP I UPPTREND")],
@@ -192,7 +247,7 @@ def build_report(results, demo):
     for r in cands:
         lines += [f"### {r['name']} ({r['ticker']}) – {r['verdict']}",
                   f"Kurs {r['last']:.2f} | RSI {r['rsi']:.0f} | ATR {r['atrp']:.1%} | poäng {r['score']}" + (f" | momentum-rank {r['mom_rank']:.0%}" if r.get("mom_rank") is not None else ""),
-                  f"Entry ≈ {r['entry']:.2f} | Stop {r['stop']:.2f} ({r['stop_pct']:.1%}) | Mål {r['target']:.2f} ({r['gain']:+.1%})",
+                  f"Entry ≈ {r['entry']:.2f} {r['ccy']} | Stop {r['stop']:.2f} ({r['stop_pct']:.1%}) | Mål {r['target']:.2f} ({r['gain']:+.1%})" + (f" | kurs SEK {r['last'] * r['fx']:.0f}" if r['ccy'] != "SEK" else ""),
                   f"Antal: {r['qty']} st (≈ {r['pos_kr']:.0f} kr), risk ≈ {r['risk_kr']:.0f} kr",
                   f"Varför: {r['reason']}"]
         eds = earnings_soon(r["ticker"]) if not demo else None
@@ -241,7 +296,7 @@ def write_dashboard(results, demo, folder):
     print("Dashboard uppdaterad: dashboard.html")
 
 
-def write_data_json(results, demo, folder):
+def write_data_json(results, demo, folder, filename="data.json", marknad="SE"):
     """Skriver data.json (platt tabell) som Claude läser in i dashboarden."""
     import json
     from datetime import datetime
@@ -265,32 +320,38 @@ def write_data_json(results, demo, folder):
             "risk_kr": round(r["risk_kr"]) if r.get("risk_kr") is not None else None,
             "position_kr": round(r["pos_kr"]) if r.get("pos_kr") is not None else None,
             "anm": " | ".join(r.get("notes", [])), "uppdaterad": stamp, "demo": bool(demo),
+            "marknad": marknad, "valuta": r.get("ccy", "SEK"), "kurs_sek": round(r["last"] * r.get("fx", 1.0), 2),
         })
-    with open(os.path.join(folder, "data.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(folder, filename), "w", encoding="utf-8") as f:
         json.dump(rows, f, ensure_ascii=False)
-    print("Data för dashboarden sparad: data.json")
+    print(f"Data för dashboarden sparad: {filename}")
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--demo", action="store_true", help="använd påhittad data")
+    ap.add_argument("--marknad", choices=list(MARKETS), default="se", help="se (Stockholm, standard) eller us (USA)")
     args = ap.parse_args()
-    data = load_demo() if args.demo else load_live()
-    results = [r for t, df in data.items() if (r := analyze(t, df))]
+    m = MARKETS[args.marknad]
+    tickers = m["tickers"]
+    data = load_demo(tickers) if args.demo else load_live(tickers)
+    fx = load_fx({ccy_of(t) for t in data}, args.demo)
+    results = [r for t, df in data.items() if (r := analyze(t, df, tickers, m["cost"], fx[ccy_of(t)]))]
     if len(results) < 5:
-        print(f"\nFEL: bara {len(results)} av {len(TICKERS)} aktier gick att hämta. "
+        print(f"\nFEL: bara {len(results)} av {len(tickers)} aktier gick att hämta. "
               "Ingen rapport eller dashboard skrevs, så du slipper missvisande tomma resultat.\n"
               "Kontrollera internet, eller kör igen om en stund. Om det upprepas: skicka felmeddelandena ovan till Claude.")
         raise SystemExit(1)
     add_momentum_rank(results)
-    report = build_report(results, args.demo)
+    report = build_report(results, args.demo, m["label"])
     here = os.path.dirname(os.path.abspath(__file__))
-    path = os.path.join(here, f"rapport_{date.today().isoformat()}.md")
+    path = os.path.join(here, f"{m['report']}{date.today().isoformat()}.md")
     with open(path, "w", encoding="utf-8") as f:
         f.write(report)
     print(report)
-    write_dashboard(results, args.demo, here)
-    write_data_json(results, args.demo, here)
+    if args.marknad == "se":
+        write_dashboard(results, args.demo, here)
+    write_data_json(results, args.demo, here, m["data"], args.marknad.upper())
     send_telegram(report)
 
 

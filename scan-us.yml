@@ -1,0 +1,28 @@
+name: Borsagent scan USA
+
+on:
+  schedule:
+     - cron: "30 21 * * 1-5"   # vardagar 21:30 UTC = 22:30 vintertid, 23:30 sommartid (efter USA-stangning)
+  workflow_dispatch: {}       # gor att du kan starta den for hand
+
+permissions:
+  contents: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install yfinance pandas numpy requests
+      - run: python borsagent.py --marknad us
+      - name: Spara resultatet
+        run: |
+          git config user.name "borsagent"
+          git config user.email "borsagent@users.noreply.github.com"
+          git add data_us.json rapport_us_*.md
+          git commit -m "Scan USA $(date -u +%Y-%m-%d)" || echo "Inget nytt att spara"
+          git pull --rebase
+          git push

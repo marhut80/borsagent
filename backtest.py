@@ -28,6 +28,18 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
+US_TICKERS = {
+    "AAPL": "Apple", "MSFT": "Microsoft", "NVDA": "Nvidia", "GOOGL": "Alphabet A",
+    "AMZN": "Amazon", "META": "Meta", "AVGO": "Broadcom", "TSLA": "Tesla",
+    "LLY": "Eli Lilly", "JPM": "JPMorgan", "V": "Visa", "UNH": "UnitedHealth",
+    "XOM": "Exxon Mobil", "COST": "Costco", "HD": "Home Depot", "PG": "Procter & Gamble",
+    "NFLX": "Netflix", "CAT": "Caterpillar", "GE": "GE Aerospace", "ORCL": "Oracle",
+    "AMD": "AMD", "CRM": "Salesforce", "ABBV": "AbbVie", "WMT": "Walmart", "KO": "Coca-Cola",
+    "SXR8.DE": "iShares Core S&P 500 (UCITS)", "SXRV.DE": "iShares Nasdaq 100 (UCITS)",
+    "QDVE.DE": "iShares S&P 500 IT (UCITS)", "EUNL.DE": "iShares MSCI World (UCITS)",
+    "XDWD.DE": "Xtrackers MSCI World (UCITS)",
+}
+
 TICKERS = {
     "BOL.ST": "Boliden", "HEXA-B.ST": "Hexagon B", "SKF-B.ST": "SKF B",
     "SAAB-B.ST": "Saab B", "SCA-B.ST": "SCA B", "VOLV-B.ST": "Volvo B",
@@ -41,7 +53,7 @@ TICKERS = {
     "SECU-B.ST": "Securitas B", "SKA-B.ST": "Skanska B", "TEL2-B.ST": "Tele2 B",
 }
 
-COURTAGE_ROUNDTRIP = 0.002
+COURTAGE_ROUNDTRIP = 0.002   # USA (--marknad us): 0,010 = 0,5 % per order inkl. valutaväxling (ANTAGANDE). Valutarörelse ingår inte.
 HOLD = 7
 IS_SHARE = 0.6
 
@@ -145,18 +157,23 @@ def stats(trades):
 
 
 # ------------------------------------------------------------------- datakälla
-def load_live():
+def load_live(tickers=None):
     import yfinance as yf
-    raw = yf.download(list(TICKERS), period="3y", interval="1d", group_by="ticker",
+    tickers = tickers or TICKERS
+    raw = yf.download(list(tickers), period="3y", interval="1d", group_by="ticker",
                       auto_adjust=True, progress=False)
-    return {t: raw[t] for t in TICKERS if t in raw.columns.get_level_values(0)}
+    have = set(raw.columns.get_level_values(0))
+    missing = [t for t in tickers if t not in have or raw[t]["Close"].dropna().empty]
+    if missing:
+        print("OBS: ingen data från Yahoo för: " + ", ".join(missing))
+    return {t: raw[t] for t in tickers if t in have and t not in missing}
 
 
-def load_demo():
+def load_demo(tickers=None):
     rng = np.random.default_rng(3)
     idx = pd.bdate_range(end=pd.Timestamp.today(), periods=750)
     out = {}
-    for t in list(TICKERS)[:10]:
+    for t in list(tickers or TICKERS)[:10]:
         close = 100 * np.exp(np.cumsum(rng.normal(0.0004, 0.016, len(idx))))
         op = close * (1 + rng.normal(0, 0.004, len(idx)))
         hi = np.maximum(close, op) * (1 + rng.uniform(0, 0.01, len(idx)))
@@ -199,8 +216,14 @@ def evaluate(data, split, maskfn, sm, rr, hold):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--demo", action="store_true")
+    ap.add_argument("--marknad", choices=("se", "us"), default="se", help="se (Stockholm, standard) eller us (USA)")
     a = ap.parse_args()
-    raw = load_demo() if a.demo else load_live()
+    global COURTAGE_ROUNDTRIP
+    tickers = US_TICKERS if a.marknad == "us" else TICKERS
+    if a.marknad == "us":
+        COURTAGE_ROUNDTRIP = 0.010   # ANTAGANDE: 0,5 % per order inkl. valutaväxling. Själva valutarörelsen ingår inte.
+    suffix = "_us" if a.marknad == "us" else ""
+    raw = load_demo(tickers) if a.demo else load_live(tickers)
     data = {t: prepare(df) for t, df in raw.items()}
     data = {t: d for t, d in data.items() if len(d) > 200}
     if len(data) < 5:
@@ -249,7 +272,7 @@ def main():
                       lambda d, fn=fn: fn(d) & ~d["mkt_up"], sm, rr, hold))
     tests["3. Marknadsfilter (index i upptrend)"] = v
 
-    L = [f"# Backtest 2 Börsagent – {date.today().isoformat()}" + (" (DEMO-DATA)" if a.demo else ""), "",
+    L = [f"# Backtest 2 Börsagent{' USA' if a.marknad == 'us' else ''} – {date.today().isoformat()}" + (" (DEMO-DATA)" if a.demo else ""), "",
          f"Period {first} till {last}, {len(data)} aktier. In-sample till {split.date()}, out-of-sample därefter.",
          f"Köp nästa dags öppning, courtage {COURTAGE_ROUNDTRIP:.1%} tur och retur.",
          "Kolumnen 'Över baslinje' = snitt per affär minus snittet för att köpa vilken upptrendsdag som helst med samma stop/mål/innehav.",
@@ -278,8 +301,8 @@ def main():
     L += ["## Sammanfattning", ""] + summary + ["",
           "Många varianter testas, så några klarar kravet av ren slump. Kräv därför att samma idé funkar i flera närliggande varianter.",
           "Underlag, inte personlig rådgivning."]
-    open("backtest_resultat.md", "w", encoding="utf-8").write("\n".join(L))
-    json.dump(out_json, open("backtest.json", "w"), ensure_ascii=False, indent=1, default=float)
+    open(f"backtest_resultat{suffix}.md", "w", encoding="utf-8").write("\n".join(L))
+    json.dump(out_json, open(f"backtest{suffix}.json", "w"), ensure_ascii=False, indent=1, default=float)
     print("\n".join(L))
 
 
