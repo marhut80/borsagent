@@ -46,6 +46,15 @@ TICKERS = {
     "ASSA-B.ST": "Assa Abloy B", "EPI-A.ST": "Epiroc A", "ELUX-B.ST": "Electrolux B",
     "GETI-B.ST": "Getinge B", "KINV-B.ST": "Kinnevik B", "LUMI.ST": "Lundin Mining",
     "SECU-B.ST": "Securitas B", "SKA-B.ST": "Skanska B", "TEL2-B.ST": "Tele2 B",
+    "ALIV-SDB.ST": "Autoliv SDB", "AZN.ST": "AstraZeneca", "NIBE-B.ST": "NIBE B",
+    "LIFCO-B.ST": "Lifco B", "INDT.ST": "Indutrade", "LATO-B.ST": "Latour B",
+    "INDU-C.ST": "Industrivärden C", "LUND-B.ST": "Lundbergs B", "BURE.ST": "Bure Equity",
+    "EQT.ST": "EQT", "AXFO.ST": "Axfood", "HOLM-B.ST": "Holmen B", "SSAB-B.ST": "SSAB B",
+    "TREL-B.ST": "Trelleborg B", "BEIJ-B.ST": "Beijer Ref B", "AAK.ST": "AAK",
+    "SOBI.ST": "Sobi", "HUSQ-B.ST": "Husqvarna B", "THULE.ST": "Thule", "MTRS.ST": "Munters",
+    "DOM.ST": "Dometic", "LOOMIS.ST": "Loomis", "SAVE.ST": "Nordnet", "WALL-B.ST": "Wallenstam B",
+    "BALD-B.ST": "Balder B", "CAST.ST": "Castellum", "PEAB-B.ST": "Peab B", "AFRY.ST": "AFRY",
+    "NOLA-B.ST": "Nolato B", "HMS.ST": "HMS Networks",
 }
 
 # USA: 25 stora aktier (USD) + 5 UCITS-ETF:er (EUR, Xetra). Amerikanska ETF:er som SPY/QQQ går inte att
