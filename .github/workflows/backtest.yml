@@ -21,6 +21,6 @@ jobs:
         run: |
           git config user.name "borsagent"
           git config user.email "borsagent@users.noreply.github.com"
-          git add backtest_resultat.md backtest.jsonbacktest_resultat_us.md backtest_us.json
+          git add backtest_resultat.md backtest.json backtest_resultat_us.md backtest_us.json
           git commit -m "Backtest $(date -u +%Y-%m-%d)" || echo "Inget nytt att spara"
           git push
