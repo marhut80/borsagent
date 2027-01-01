@@ -1,0 +1,365 @@
+{
+ "uppdaterad": "2027-01-01 10:25 UTC",
+ "bolag": {
+  "BOL.ST": {
+   "rapport": "2027-02-03",
+   "exdag": null,
+   "borsvarde_mdkr": 129.0,
+   "utdelning_pct": 2.42
+  },
+  "HEXA-B.ST": {
+   "rapport": "2027-01-28",
+   "exdag": null,
+   "borsvarde_mdkr": 293.1,
+   "utdelning_pct": 1.39
+  },
+  "SKF-B.ST": {
+   "rapport": "2027-02-04",
+   "exdag": null,
+   "borsvarde_mdkr": 125.8,
+   "utdelning_pct": 2.8
+  },
+  "SAAB-B.ST": {
+   "rapport": "2027-02-05",
+   "exdag": null,
+   "borsvarde_mdkr": 415.2,
+   "utdelning_pct": 31.0
+  },
+  "SCA-B.ST": {
+   "rapport": "2027-01-29",
+   "exdag": null,
+   "borsvarde_mdkr": 74.7,
+   "utdelning_pct": 2.82
+  },
+  "VOLV-B.ST": {
+   "rapport": "2027-01-27",
+   "exdag": null,
+   "borsvarde_mdkr": 720.2,
+   "utdelning_pct": 2.4
+  },
+  "ATCO-A.ST": {
+   "rapport": "2027-01-28",
+   "exdag": null,
+   "borsvarde_mdkr": 949.7,
+   "utdelning_pct": 1.54
+  },
+  "INVE-B.ST": {
+   "rapport": "2027-01-22",
+   "exdag": null,
+   "borsvarde_mdkr": 1305.9,
+   "utdelning_pct": 1.31
+  },
+  "ERIC-B.ST": {
+   "rapport": "2027-01-22",
+   "exdag": null,
+   "borsvarde_mdkr": 365.8,
+   "utdelning_pct": 2.65
+  },
+  "SAND.ST": {
+   "rapport": "2027-01-27",
+   "exdag": null,
+   "borsvarde_mdkr": 441.0,
+   "utdelning_pct": 1.71
+  },
+  "ABB.ST": {
+   "rapport": "2027-01-28",
+   "exdag": null,
+   "borsvarde_mdkr": 1544.9,
+   "utdelning_pct": 1.3
+  },
+  "ALFA.ST": {
+   "rapport": "2027-02-03",
+   "exdag": null,
+   "borsvarde_mdkr": 225.6,
+   "utdelning_pct": 1.65
+  },
+  "ESSITY-B.ST": {
+   "rapport": "2027-01-21",
+   "exdag": null,
+   "borsvarde_mdkr": 197.2,
+   "utdelning_pct": 2.98
+  },
+  "TELIA.ST": {
+   "rapport": "2027-01-27",
+   "exdag": "2027-02-04",
+   "borsvarde_mdkr": 211.2,
+   "utdelning_pct": 3.87
+  },
+  "SWED-A.ST": {
+   "rapport": "2027-01-27",
+   "exdag": null,
+   "borsvarde_mdkr": 455.2,
+   "utdelning_pct": 5.05
+  },
+  "SEB-A.ST": {
+   "rapport": "2027-01-27",
+   "exdag": null,
+   "borsvarde_mdkr": 407.3,
+   "utdelning_pct": 4.06
+  },
+  "SHB-A.ST": {
+   "rapport": "2027-02-03",
+   "exdag": null,
+   "borsvarde_mdkr": 322.0,
+   "utdelning_pct": 4.98
+  },
+  "NDA-SE.ST": {
+   "rapport": "2027-01-28",
+   "exdag": null,
+   "borsvarde_mdkr": 617.0,
+   "utdelning_pct": 7.83
+  },
+  "ADDT-B.ST": {
+   "rapport": "2027-02-02",
+   "exdag": null,
+   "borsvarde_mdkr": 94.9,
+   "utdelning_pct": 1.02
+  },
+  "HM-B.ST": {
+   "rapport": "2027-01-28",
+   "exdag": null,
+   "borsvarde_mdkr": 278.2,
+   "utdelning_pct": 4.07
+  },
+  "EVO.ST": {
+   "rapport": "2027-02-04",
+   "exdag": null,
+   "borsvarde_mdkr": 163.9,
+   "utdelning_pct": 0.0
+  },
+  "ASSA-B.ST": {
+   "rapport": "2027-02-04",
+   "exdag": null,
+   "borsvarde_mdkr": null,
+   "utdelning_pct": 1.59
+  },
+  "EPI-A.ST": {
+   "rapport": "2027-01-26",
+   "exdag": null,
+   "borsvarde_mdkr": 292.6,
+   "utdelning_pct": 1.57
+  },
+  "ELUX-B.ST": {
+   "rapport": "2027-01-29",
+   "exdag": null,
+   "borsvarde_mdkr": 22.3,
+   "utdelning_pct": 0.0
+  },
+  "GETI-B.ST": {
+   "rapport": "2027-01-26",
+   "exdag": null,
+   "borsvarde_mdkr": 80.6,
+   "utdelning_pct": 1.6
+  },
+  "KINV-B.ST": {
+   "rapport": "2027-02-04",
+   "exdag": null,
+   "borsvarde_mdkr": 21.5,
+   "utdelning_pct": 0.0
+  },
+  "LUMI.ST": {
+   "rapport": "2027-02-18",
+   "exdag": null,
+   "borsvarde_mdkr": 160.4,
+   "utdelning_pct": 43.0
+  },
+  "SECU-B.ST": {
+   "rapport": "2027-01-27",
+   "exdag": null,
+   "borsvarde_mdkr": 96.6,
+   "utdelning_pct": 3.14
+  },
+  "SKA-B.ST": {
+   "rapport": "2027-01-29",
+   "exdag": null,
+   "borsvarde_mdkr": 137.6,
+   "utdelning_pct": 2.56
+  },
+  "TEL2-B.ST": {
+   "rapport": "2027-01-27",
+   "exdag": null,
+   "borsvarde_mdkr": 117.5,
+   "utdelning_pct": 6.21
+  },
+  "ALIV-SDB.ST": {
+   "rapport": "2027-01-29",
+   "exdag": null,
+   "borsvarde_mdkr": 89.6,
+   "utdelning_pct": 3.32
+  },
+  "AZN.ST": {
+   "rapport": "2027-02-09",
+   "exdag": null,
+   "borsvarde_mdkr": 2892.5,
+   "utdelning_pct": 1.62
+  },
+  "NIBE-B.ST": {
+   "rapport": "2027-02-17",
+   "exdag": null,
+   "borsvarde_mdkr": 83.7,
+   "utdelning_pct": 0.84
+  },
+  "LIFCO-B.ST": {
+   "rapport": "2027-01-29",
+   "exdag": null,
+   "borsvarde_mdkr": 141.9,
+   "utdelning_pct": 0.86
+  },
+  "INDT.ST": {
+   "rapport": "2027-01-27",
+   "exdag": null,
+   "borsvarde_mdkr": 98.7,
+   "utdelning_pct": 1.14
+  },
+  "LATO-B.ST": {
+   "rapport": "2027-02-09",
+   "exdag": null,
+   "borsvarde_mdkr": 140.7,
+   "utdelning_pct": 2.32
+  },
+  "INDU-C.ST": {
+   "rapport": "2027-02-05",
+   "exdag": null,
+   "borsvarde_mdkr": 236.2,
+   "utdelning_pct": 1.6
+  },
+  "LUND-B.ST": {
+   "rapport": "2027-02-25",
+   "exdag": null,
+   "borsvarde_mdkr": 145.1,
+   "utdelning_pct": 0.84
+  },
+  "BURE.ST": {
+   "rapport": "2027-02-25",
+   "exdag": null,
+   "borsvarde_mdkr": 25.3,
+   "utdelning_pct": 0.81
+  },
+  "EQT.ST": {
+   "rapport": "2027-01-26",
+   "exdag": null,
+   "borsvarde_mdkr": 374.2,
+   "utdelning_pct": 1.67
+  },
+  "AXFO.ST": {
+   "rapport": "2027-01-28",
+   "exdag": null,
+   "borsvarde_mdkr": 60.9,
+   "utdelning_pct": 3.19
+  },
+  "HOLM-B.ST": {
+   "rapport": "2027-02-02",
+   "exdag": null,
+   "borsvarde_mdkr": 42.4,
+   "utdelning_pct": 3.37
+  },
+  "SSAB-B.ST": {
+   "rapport": null,
+   "exdag": null,
+   "borsvarde_mdkr": null,
+   "utdelning_pct": 2.03
+  },
+  "TREL-B.ST": {
+   "rapport": "2027-01-28",
+   "exdag": null,
+   "borsvarde_mdkr": 108.2,
+   "utdelning_pct": 1.63
+  },
+  "BEIJ-B.ST": {
+   "rapport": "2027-01-29",
+   "exdag": null,
+   "borsvarde_mdkr": 90.7,
+   "utdelning_pct": 0.84
+  },
+  "AAK.ST": {
+   "rapport": "2027-02-05",
+   "exdag": null,
+   "borsvarde_mdkr": 48.9,
+   "utdelning_pct": 2.9
+  },
+  "SOBI.ST": {
+   "rapport": "2027-02-04",
+   "exdag": null,
+   "borsvarde_mdkr": 179.6,
+   "utdelning_pct": 0.0
+  },
+  "HUSQ-B.ST": {
+   "rapport": "2027-02-03",
+   "exdag": null,
+   "borsvarde_mdkr": 18.5,
+   "utdelning_pct": 4.64
+  },
+  "THULE.ST": {
+   "rapport": "2027-02-10",
+   "exdag": null,
+   "borsvarde_mdkr": 24.0,
+   "utdelning_pct": 3.73
+  },
+  "MTRS.ST": {
+   "rapport": "2027-01-28",
+   "exdag": null,
+   "borsvarde_mdkr": 25.6,
+   "utdelning_pct": 1.14
+  },
+  "DOM.ST": {
+   "rapport": "2027-01-28",
+   "exdag": null,
+   "borsvarde_mdkr": 8.8,
+   "utdelning_pct": 0.0
+  },
+  "LOOMIS.ST": {
+   "rapport": "2027-02-05",
+   "exdag": null,
+   "borsvarde_mdkr": 40.2,
+   "utdelning_pct": 2.5
+  },
+  "SAVE.ST": {
+   "rapport": "2027-01-27",
+   "exdag": null,
+   "borsvarde_mdkr": 89.0,
+   "utdelning_pct": 2.39
+  },
+  "WALL-B.ST": {
+   "rapport": "2027-02-05",
+   "exdag": null,
+   "borsvarde_mdkr": 26.6,
+   "utdelning_pct": 1.31
+  },
+  "BALD-B.ST": {
+   "rapport": "2027-02-12",
+   "exdag": null,
+   "borsvarde_mdkr": 66.8,
+   "utdelning_pct": 0.0
+  },
+  "CAST.ST": {
+   "rapport": "2027-02-12",
+   "exdag": null,
+   "borsvarde_mdkr": 57.4,
+   "utdelning_pct": 1.74
+  },
+  "PEAB-B.ST": {
+   "rapport": "2027-02-03",
+   "exdag": null,
+   "borsvarde_mdkr": 30.1,
+   "utdelning_pct": 3.07
+  },
+  "AFRY.ST": {
+   "rapport": "2027-02-04",
+   "exdag": null,
+   "borsvarde_mdkr": 15.3,
+   "utdelning_pct": 4.44
+  },
+  "NOLA-B.ST": {
+   "rapport": "2027-02-08",
+   "exdag": null,
+   "borsvarde_mdkr": 14.8,
+   "utdelning_pct": 3.1
+  },
+  "HMS.ST": {
+   "rapport": "2027-01-28",
+   "exdag": null,
+   "borsvarde_mdkr": 27.0,
+   "utdelning_pct": 0.89
+  }
+ }
+}
